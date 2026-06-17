@@ -12,7 +12,7 @@ RentEase is a full-stack rental listing platform for Indian PGs, rooms, studios,
 
 ## Live Demo
 
-Coming soon: `https://rentease.example.com`
+https://rentease-azure.vercel.app/
 
 ## Screenshots
 
