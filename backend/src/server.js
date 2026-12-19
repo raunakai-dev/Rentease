@@ -72,7 +72,7 @@ app.use('/api/listings', express.json({ limit: '10mb' }));
 app.use('/api/admin/ingestion/run', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));
 
-// Safe optional environment-based admin bootstrap (never deletes existing admins or uses hardcoded secrets)
+// Safe optional environment-based admin bootstrap (never uses hardcoded secrets)
 async function provisionAdminFromEnv() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
@@ -89,6 +89,27 @@ async function provisionAdminFromEnv() {
         isVerified: true,
       });
       console.log(`Provisioned admin account from env: ${email}`);
+      return;
+    }
+
+    let changed = false;
+    if (existing.role !== 'admin') {
+      existing.role = 'admin';
+      changed = true;
+    }
+    if (!existing.isVerified) {
+      existing.isVerified = true;
+      changed = true;
+    }
+    const passwordMatches = await existing.comparePassword(password);
+    if (!passwordMatches) {
+      existing.passwordHash = password;
+      changed = true;
+    }
+
+    if (changed) {
+      await existing.save();
+      console.log(`Synced admin role/credentials from env for existing user: ${email}`);
     }
   } catch (err) {
     console.error('Admin bootstrap warning:', err.message);
