@@ -125,13 +125,13 @@ test('ETL fingerprint is deterministic for deduplication', () => {
   assert.equal(fp1, fp2);
 });
 
-test('demo adapter generates 200 geographically valid Indian demo listings', () => {
-  const records = generateDemoListings(200);
-  assert.equal(records.length, 200);
+test('demo adapter generates 720 geographically valid Indian demo listings across 28 cities', () => {
+  const records = generateDemoListings(720);
+  assert.equal(records.length, 720);
   assert.ok(records.every((r) => r.isDemo === true && r.sourceType === 'demo'));
   assert.ok(records.every((r) => r.lat >= 6 && r.lat <= 37 && r.lng >= 68 && r.lng <= 98));
   const cities = new Set(records.map((r) => r.city));
-  assert.equal(cities.size, 8);
+  assert.equal(cities.size, 28);
 });
 
 test('CSV and JSON adapters parse partner feeds safely', () => {

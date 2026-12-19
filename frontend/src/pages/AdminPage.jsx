@@ -48,7 +48,7 @@ export default function AdminPage() {
     setEtlRunning(true);
     setEtlMsg('');
     try {
-      const { data } = await api.post('/admin/ingestion/run', { adapterType: 'demo', count: 200 });
+      const { data } = await api.post('/admin/ingestion/run', { adapterType: 'demo', count: 720 });
       setEtlMsg(
         `Sync ${data.status}: ${data.created} created, ${data.updated} updated, ${data.duplicates} duplicates, ${data.failed} failed (${data.durationMs} ms).`
       );
@@ -158,7 +158,7 @@ export default function AdminPage() {
                     Manual ETL Synchronization
                   </h2>
                   <p className="mt-1 text-xs text-slate-600">
-                    Run the idempotent demonstration dataset adapter (200 Indian rental properties across 8 cities). Native listings are untouched.
+                    Run the idempotent demonstration dataset adapter (720 Indian rental properties across 28 Tier-1 & Tier-2 cities). Native listings are untouched.
                   </p>
                   {etlMsg && <p className="mt-2 text-xs font-semibold text-brand-800">{etlMsg}</p>}
                 </div>
@@ -169,7 +169,7 @@ export default function AdminPage() {
                   className="btn-primary"
                 >
                   <Play className="h-4 w-4" />
-                  {etlRunning ? 'Running ETL...' : 'Run Demo Sync (200)'}
+                  {etlRunning ? 'Running ETL...' : 'Run Demo Sync (720)'}
                 </button>
               </div>
 

@@ -1,12 +1,8 @@
 export const CITIES = [
-  'Bengaluru',
-  'Hyderabad',
-  'Delhi NCR',
-  'Mumbai',
-  'Pune',
-  'Lucknow',
-  'Vijayawada',
-  'Amaravati',
+  'Bengaluru', 'Mumbai', 'Delhi NCR', 'Hyderabad', 'Pune', 'Chennai', 'Kolkata', 'Ahmedabad',
+  'Lucknow', 'Jaipur', 'Indore', 'Chandigarh', 'Kochi', 'Coimbatore', 'Bhopal', 'Nagpur',
+  'Surat', 'Vijayawada', 'Amaravati', 'Visakhapatnam', 'Bhubaneswar', 'Thiruvananthapuram',
+  'Vadodara', 'Mysuru', 'Dehradun', 'Patna', 'Guwahati', 'Nashik',
 ];
 
 export const PROPERTY_TYPES = [

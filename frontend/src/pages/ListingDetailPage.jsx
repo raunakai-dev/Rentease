@@ -274,6 +274,11 @@ export default function ListingDetailPage() {
               alt={listing.title}
               className="h-[340px] w-full object-cover sm:h-[420px]"
             />
+            {(listing.imageIsIllustrative || listing.isDemo) && (
+              <p className="bg-slate-900/75 px-3 py-1.5 text-[11px] text-slate-100">
+                Illustrative representative photograph · {listing.imageAttribution || 'Licensed via Unsplash'}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-3 md:col-span-4 md:grid-cols-1">
             {images.slice(0, 3).map((src, idx) => (
@@ -550,7 +555,7 @@ export default function ListingDetailPage() {
                       rel="noopener noreferrer"
                       className="btn-primary mt-3 w-full py-2 text-xs"
                     >
-                      Open original source <ExternalLink className="h-3.5 w-3.5" />
+                      View original listing <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
                 </div>

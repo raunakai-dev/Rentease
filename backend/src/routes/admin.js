@@ -325,13 +325,13 @@ router.get('/ingestion/logs', async (req, res, next) => {
 
 router.post('/ingestion/run', async (req, res, next) => {
   try {
-    const { adapterType = 'demo', sourceName, csvText, jsonPayload, count = 200 } = req.body || {};
+    const { adapterType = 'demo', sourceName, csvText, jsonPayload, count = 720 } = req.body || {};
 
     let rawRecords = [];
     let resolvedName = sourceName || 'Manual Sync';
     if (adapterType === 'demo') {
-      rawRecords = generateDemoListings(Math.min(250, Math.max(10, Number(count) || 200)));
-      resolvedName = 'RentEase Demo Dataset';
+      rawRecords = generateDemoListings(Math.min(1000, Math.max(10, Number(count) || 720)));
+      resolvedName = 'RentEase Curated Demo Dataset (28 Cities)';
     } else if (adapterType === 'csv' && csvText) {
       rawRecords = parseCsvRecords(csvText, resolvedName);
     } else if (adapterType === 'json' && jsonPayload) {

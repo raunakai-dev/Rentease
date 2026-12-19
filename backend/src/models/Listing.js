@@ -116,6 +116,20 @@ const listingSchema = new mongoose.Schema(
     },
     amenities: [{ type: String, trim: true }],
     images: [{ type: String }],
+    imageIsIllustrative: {
+      type: Boolean,
+      default: false,
+    },
+    imageAttribution: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    stayCategory: {
+      type: String,
+      enum: ['monthly', 'short_term'],
+      default: 'monthly',
+    },
     availableFrom: {
       type: Date,
       default: Date.now,
