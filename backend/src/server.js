@@ -18,6 +18,7 @@ import intelligenceRoutes from './routes/intelligence.js';
 import { initSocketIO } from './socket.js';
 import { openApiSpec } from './openapi.js';
 import User from './models/User.js';
+import Listing from './models/Listing.js';
 
 dotenv.config();
 
@@ -116,6 +117,28 @@ async function provisionAdminFromEnv() {
   }
 }
 
+// Safe, idempotent backfill so legacy v1 listings appear immediately under v2 queries
+async function backfillLegacyListings() {
+  try {
+    const res = await Listing.updateMany(
+      { $or: [{ status: { $exists: false } }, { status: null }] },
+      {
+        $set: {
+          status: 'active',
+          sourceType: 'native',
+          sourceName: 'RentEase Direct',
+          isDemo: false,
+        },
+      }
+    );
+    if (res.modifiedCount > 0) {
+      console.log(`Backfilled status/sourceType on ${res.modifiedCount} legacy listing(s).`);
+    }
+  } catch (err) {
+    console.error('Legacy listing backfill warning:', err.message);
+  }
+}
+
 // Resilient MongoDB connection with retry backoff
 const connectMongo = async (attempt = 1) => {
   if (!process.env.MONGODB_URI) {
@@ -128,6 +151,7 @@ const connectMongo = async (attempt = 1) => {
     });
     console.log('MongoDB connected');
     await provisionAdminFromEnv();
+    await backfillLegacyListings();
   } catch (err) {
     const delayMs = Math.min(30000, 2000 * attempt);
     console.error(`MongoDB connection error (attempt ${attempt}): ${err.message}. Retrying in ${delayMs / 1000}s`);
