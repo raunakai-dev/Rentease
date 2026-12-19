@@ -48,7 +48,11 @@ export default function AdminPage() {
     setEtlRunning(true);
     setEtlMsg('');
     try {
-      const { data } = await api.post('/admin/ingestion/run', { adapterType: 'demo', count: 720 });
+      const { data } = await api.post(
+        '/admin/ingestion/run',
+        { adapterType: 'demo', count: 720 },
+        { timeout: 90000 }
+      );
       setEtlMsg(
         `Sync ${data.status}: ${data.created} created, ${data.updated} updated, ${data.duplicates} duplicates, ${data.failed} failed (${data.durationMs} ms).`
       );
