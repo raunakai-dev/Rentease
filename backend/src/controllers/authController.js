@@ -1,4 +1,4 @@
-limport mongoose from 'mongoose';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import User from '../models/User.js';
 import { generateToken } from '../utils/jwt.js';
