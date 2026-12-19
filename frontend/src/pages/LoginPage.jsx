@@ -1,75 +1,88 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Building2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 export default function LoginPage() {
-  const [formData, setFormData] = useState({ email: '', password: '' });
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
     setSubmitting(true);
+    setError('');
     try {
-      const { user } = await login(formData.email, formData.password);
-      if (user.role === 'admin') navigate('/admin');
-      else navigate(user.role === 'landlord' ? '/dashboard' : '/browse');
+      const data = await login(email, password);
+      navigate(data?.user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
-      setError(err.userMessage || err.response?.data?.message || 'Login failed');
+      setError(err.userMessage || err.response?.data?.message || 'Invalid credentials');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="page-bg flex min-h-screen items-center justify-center bg-navy px-4 py-12">
-      <div className="glass w-full max-w-md p-8">
-        <Link to="/" className="mb-8 block text-center text-2xl font-bold text-indigo-300">
-          RentEase
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
+      <div className="surface-card w-full max-w-md p-8">
+        <Link to="/" className="flex items-center gap-2 text-slate-900">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white">
+            <Building2 className="h-5 w-5" />
+          </span>
+          <span className="font-display text-xl font-extrabold">
+            Rent<span className="text-brand-700">Ease</span>
+          </span>
         </Link>
-        <h1 className="mb-2 text-center text-3xl font-bold">Welcome back</h1>
-        <p className="mb-6 text-center text-slate-400">Log in to save listings or manage your rooms.</p>
 
-        {error && <div className="mb-4 rounded-lg bg-red-500/15 p-3 text-red-200">{error}</div>}
+        <h1 className="mt-6 font-display text-2xl font-extrabold text-slate-900">Sign in</h1>
+        <p className="mt-1 text-sm text-slate-600">Access saved homes, messages, visits, and dashboards.</p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            type="email"
-            placeholder="Email"
-            value={formData.email}
-            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={formData.password}
-            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-            required
-          />
+        {error && (
+          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800">
+            {error}
+          </div>
+        )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-indigo-600 py-3 font-semibold hover:bg-indigo-500 disabled:opacity-60"
-          >
-            {submitting ? 'Logging in...' : 'Login'}
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Email</label>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="input-field"
+              placeholder="you@example.com"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Password</label>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="input-field"
+              placeholder="••••••••"
+            />
+          </div>
+          <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
+            {submitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-slate-300">
-          Need an account?{' '}
-          <Link to="/signup" className="font-semibold text-indigo-300 hover:text-indigo-200">
-            Sign up
+        <p className="mt-6 text-center text-sm text-slate-600">
+          Don’t have an account?{' '}
+          <Link to="/signup" className="font-semibold text-brand-700 hover:underline">
+            Create one
           </Link>
         </p>
-        <div className="mt-5 rounded-lg bg-white/5 p-3 text-sm text-slate-400">
-          Admin login: <span className="text-slate-200">rentease.admin@gmail.com</span> /{' '}
-          <span className="text-slate-200">RentEase@2026</span>
-        </div>
       </div>
     </div>
   );

@@ -8,48 +8,61 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Check if user is logged in on mount
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    const storedUser = localStorage.getItem('user');
-    
-    if (token && storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('user');
+    let active = true;
+    const verifySession = async () => {
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        if (active) setLoading(false);
+        return;
       }
-    }
-    setLoading(false);
+      try {
+        const { data } = await api.get('/auth/me');
+        if (active && data?.user) {
+          setUser(data.user);
+          localStorage.setItem('user', JSON.stringify(data.user));
+        }
+      } catch (err) {
+        if (err.response?.status === 401) {
+          localStorage.removeItem('authToken');
+          localStorage.removeItem('user');
+          if (active) setUser(null);
+        } else {
+          // Keep cached user temporarily if network is waking up
+          const stored = localStorage.getItem('user');
+          if (stored && active) {
+            try {
+              setUser(JSON.parse(stored));
+            } catch {
+              setUser(null);
+            }
+          }
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    verifySession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const signup = useCallback(async (name, email, password, role, phone) => {
-    setLoading(true);
     setError(null);
     try {
-      const { data } = await api.post('/auth/signup', {
-        name,
-        email,
-        password,
-        role,
-        phone,
-      });
+      const { data } = await api.post('/auth/signup', { name, email, password, role, phone });
       localStorage.setItem('authToken', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
       setUser(data.user);
       return data;
     } catch (err) {
-      const message = err.response?.data?.message || 'Signup failed';
-      setError(message);
+      setError(err.userMessage || err.response?.data?.message || 'Signup failed');
       throw err;
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   const login = useCallback(async (email, password) => {
-    setLoading(true);
     setError(null);
     try {
       const { data } = await api.post('/auth/login', { email, password });
@@ -58,11 +71,8 @@ export function AuthProvider({ children }) {
       setUser(data.user);
       return data;
     } catch (err) {
-      const message = err.response?.data?.message || 'Login failed';
-      setError(message);
+      setError(err.userMessage || err.response?.data?.message || 'Login failed');
       throw err;
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -72,8 +82,13 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const updateUser = useCallback((nextUser) => {
+    setUser(nextUser);
+    localStorage.setItem('user', JSON.stringify(nextUser));
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, error, signup, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, error, signup, login, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

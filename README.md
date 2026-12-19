@@ -1,185 +1,127 @@
-# RentEase
+# RentEase 2.0 — Intelligent Rental Marketplace
 
-Find your perfect PG or room, hassle-free.
+RentEase 2.0 is a full-stack Indian rental marketplace combining geospatial discovery, natural-language AI search, transparent content-based recommendations, rental price intelligence, an automated ETL ingestion pipeline, real-time Socket.IO messaging, visit scheduling, and role-based operations dashboards.
 
-![Build](https://img.shields.io/badge/build-passing-brightgreen)
-![Frontend](https://img.shields.io/badge/frontend-React%20%2B%20Vite-646CFF)
-![Backend](https://img.shields.io/badge/backend-Node.js%20%2B%20Express-111827)
-![Database](https://img.shields.io/badge/database-MongoDB-10B981)
-![Auth](https://img.shields.io/badge/auth-JWT-6366F1)
+- **Live Demo:** https://rentease-azure.vercel.app/
+- **API Docs (Swagger/OpenAPI):** `<backend-url>/api/docs`
+- **Target Operating Budget:** ₹0/month (open-source + free-tier services)
 
-RentEase is a full-stack rental listing platform for Indian PGs, rooms, studios, flats, and 1BHKs. Tenants can browse, filter, save, and contact landlords. Landlords can create listings, edit their inventory, delete old rooms, and track views from their dashboard.
+---
 
-## Live Demo
+## Key Features
 
-https://rentease-azure.vercel.app/
+- **Light Marketplace UI/UX:** Clean warm-neutral interface built with React 18, Vite, Tailwind CSS, Inter & Manrope typography, accessible keyboard focus states, loading skeletons, and responsive mobile drawers.
+- **Split-Screen Geospatial Discovery:** Interactive Leaflet + OpenStreetMap property-level rent-pill markers, map-bounds search (`Search this area`), MongoDB GeoJSON `2dsphere` radius filtering, URL-synchronized filters, and mobile list/map toggle.
+- **Natural-Language AI Search:** Optional Gemini free-tier integration (`GEMINI_API_KEY`) converting plain-English queries into **Zod-validated** structured parameters with caching, daily rate limits, editable parsed filter chips, and a deterministic keyword/regex fallback so search works 100% without any API key.
+- **Personalized Content-Based Recommendations:** Transparent weighted scoring formula (`Budget 25% + Location 25% + Property Type 15% + Amenities 20% + Furnishing 10% + Freshness 5%`) with cold-start handling and human-readable match explanations.
+- **Rental Price Intelligence & Market Analytics:** Median/average asking rents by city, type, and furnishing, price distribution charts (Recharts), per-listing comparable median indicators with minimum sample-size safeguards, and strict separation between live and demonstration analytics.
+- **Modular ETL Ingestion Pipeline:** Separate CSV/JSON/Demo adapters with schema validation, currency/type/amenity normalization, XSS stripping, SHA-256 deduplication fingerprints, price-history tracking, stale detection, ingestion logs, and scheduled GitHub Actions sync.
+- **Property Comparison:** Side-by-side comparison of up to 4 listings (move-in cost breakdown, area, amenities matrix, source, and market benchmark).
+- **Real-Time Messaging (Socket.IO):** JWT-authenticated socket rooms, online presence, typing indicators, read receipts, persistent MongoDB history, and REST fallback for free-tier cold starts.
+- **Visit Scheduling & Booking:** Tenant request → Landlord confirm/reject/reschedule/complete workflow with UTC storage, IST display, atomic conflict prevention, and in-app notifications.
+- **Notifications & Saved Searches:** Real-time bell notifications for messages, visits, price drops, availability updates, and matching saved searches.
+- **Role-Based Dashboards:** Tenant workspace, Landlord property manager (views/saves/inquiries + status toggle), and Admin operations dashboard (moderation, reports, user verification, ETL monitoring, audit logs, system health).
 
-## Screenshots
+---
 
-Add screenshots here after deployment:
+## System Architecture
 
-- `screenshots/home.png`
-- `screenshots/browse.png`
-- `screenshots/listing-detail.png`
-- `screenshots/dashboard.png`
-
-## Features
-
-- Tenant and landlord signup/login with JWT authentication
-- Seeded admin login for platform moderation
-- Persistent sessions using local storage
-- Protected frontend routes and backend role checks
-- Landlord listing create, edit, delete, and view-count dashboard
-- Tenant saved listings dashboard
-- Tenant-landlord messaging with inbox and reply threads
-- Admin panel for users, listings, conversations, and platform stats
-- Browse grid with city, rent, type, gender, amenity, keyword, and sort filters
-- Shareable search URLs powered by query parameters
-- Listing detail page with photo carousel, OpenStreetMap embed, gated contact reveal, and bookmark button
-- Cloudinary-backed uploads for up to 5 listing photos
-- Seed data with 12 Indian rental listings across Mumbai, Delhi, Bangalore, Hyderabad, Pune, and Lucknow
-- Dark navy SaaS interface with glass cards, Syne headings, Inter body text, and responsive layouts
-
-## Tech Stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 18, Vite, React Router, Framer Motion |
-| Styling | Tailwind CSS, custom global CSS |
-| Backend | Node.js, Express |
-| Database | MongoDB, Mongoose |
-| Image Storage | Cloudinary |
-| Authentication | JWT, bcryptjs |
-| HTTP Client | Axios |
-| Maps | OpenStreetMap embed |
-
-## Project Structure
-
-```text
-Rentease/
-  backend/
-    src/
-      controllers/
-      middleware/
-      models/
-      routes/
-      utils/
-      server.js
-    seed.js
-  frontend/
-    src/
-      components/
-      context/
-      hooks/
-      pages/
-      styles/
-      utils/
+```mermaid
+flowchart LR
+  User["Tenant / Landlord / Admin (Browser)"] --> FE["React 18 + Vite + Tailwind (Vercel)"]
+  FE -->|REST + JWT| API["Node.js + Express 4 API (Render)"]
+  FE <-->|WebSocket + JWT| WS["Socket.IO Real-Time Server"]
+  API --> DB[("MongoDB Atlas M0\n2dsphere + Text Indexes")]
+  WS --> DB
+  API --> AI["Gemini API (Optional)\n+ Deterministic Fallback"]
+  API --> CLD["Cloudinary (Free Tier)\nImage Storage"]
+  API --> OSM["Overpass / OpenStreetMap\nCached POIs"]
+  GHA["GitHub Actions\nCI + Scheduled ETL"] --> DB
 ```
 
-## Setup
+## AI Search Flow
 
-### 1. Backend
-
-```powershell
-cd backend
-npm install
-Copy-Item .env.example .env
-npm run dev
+```mermaid
+flowchart TD
+  Q["Natural Language Query"] --> Cache{"TTL Cache Hit?"}
+  Cache -->|Yes| Safe["Build Safe Whitelisted Mongo Filter"]
+  Cache -->|No| Key{"GEMINI_API_KEY set\n& under daily quota?"}
+  Key -->|Yes| Gemini["Gemini Structured JSON Output"]
+  Gemini --> Zod{"Zod Schema Valid?"}
+  Zod -->|Yes| Safe
+  Zod -->|No| Det["Deterministic Regex/Keyword Parser"]
+  Key -->|No| Det
+  Det --> Safe
+  Safe --> DB[("MongoDB Active Listings")]
+  DB --> Chips["Return Results + Editable Filter Chips"]
 ```
 
-Edit `backend/.env` before starting:
+## ETL Pipeline Architecture
 
-```env
-MONGODB_URI=mongodb+srv://user:password@cluster0.example.mongodb.net/rentease?retryWrites=true&w=majority
-JWT_SECRET=replace_this_with_a_long_secret
-PORT=5000
-NODE_ENV=production
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-CLOUDINARY_FOLDER=rentease/listings
+```mermaid
+flowchart LR
+  A1["Authorized CSV Adapter"] --> N["Schema Validation & Normalization"]
+  A2["Authorized JSON Adapter"] --> N
+  A3["Demo Adapter (200 Listings)"] --> N
+  N --> FP["SHA-256 Fingerprint Deduplication"]
+  FP --> U["Upsert + Price History Update"]
+  U --> P{"Price Drop?"}
+  P -->|Yes| Notif["Notify Saved Users"]
+  U --> S["Stale Listing Detection"]
+  S --> Log[("IngestionLog Collection")]
 ```
 
-### 2. Seed Data
+---
 
-```powershell
-cd backend
-npm run seed
+## Local Setup
+
+```bash
+# 1. Install dependencies
+npm --prefix backend install
+npm --prefix frontend install
+
+# 2. Configure environment variables
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+
+# 3. Migrate existing records (safe & backward-compatible)
+npm --prefix backend run migrate
+
+# 4. Seed 200 idempotent demonstration listings across 8 Indian cities
+npm --prefix backend run seed:demo
+
+# (Optional) Remove ONLY demonstration listings without touching native data
+npm --prefix backend run reset:demo
+
+# 5. Start backend and frontend
+npm --prefix backend run dev
+npm --prefix frontend run dev
 ```
 
-Tenant and landlord demo accounts use `password123`.
+## Running Tests & Builds
 
-| Role | Email |
-| --- | --- |
-| Landlord | `rajesh.kumar@example.com` |
-| Landlord | `priya.sharma@example.com` |
-| Landlord | `amit.patel@example.com` |
-| Landlord | `sneha.desai@example.com` |
-| Tenant | `ananya.rao@example.com` |
-| Admin | `admin@rentease.com` |
+```bash
+# Backend automated test suite (Node built-in test runner)
+npm --prefix backend test
 
-Admin password: `admin123`
-
-### 3. Frontend
-
-```powershell
-cd frontend
-npm install
-npm run dev
+# Frontend production build
+npm --prefix frontend run build
 ```
 
-Frontend: `http://localhost:5173`
+## Zero-Cost Free-Tier Breakdown
 
-Backend API: `http://localhost:5000/api`
+| Component | Service | Monthly Cost |
+|---|---|---|
+| Frontend Hosting | Vercel Hobby | ₹0 |
+| Backend + Socket.IO | Render Free Web Service | ₹0 |
+| Database | MongoDB Atlas M0 (512 MB) | ₹0 |
+| Image Storage | Cloudinary Free Tier | ₹0 |
+| Maps & POIs | Leaflet + OpenStreetMap (cached) | ₹0 |
+| AI Search | Gemini Free Tier (optional) + deterministic fallback | ₹0 |
+| CI/CD & Scheduled ETL | GitHub Actions | ₹0 |
 
-## API Documentation
-
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `POST` | `/api/auth/signup` | Public | Create a tenant or landlord account |
-| `POST` | `/api/auth/login` | Public | Login and receive JWT token |
-| `GET` | `/api/listings` | Public | List rentals with filters, search, and sorting |
-| `POST` | `/api/listings` | Landlord | Create a new rental listing |
-| `GET` | `/api/listings/:id` | Public | Get one listing and increment views |
-| `PUT` | `/api/listings/:id` | Landlord owner | Update a listing |
-| `DELETE` | `/api/listings/:id` | Landlord owner | Delete a listing |
-| `POST` | `/api/listings/:id/save` | Logged in | Toggle save/bookmark |
-| `GET` | `/api/user/saved` | Logged in | Get current user's saved listings |
-| `GET` | `/api/user/listings` | Logged in | Get current landlord's listings |
-| `GET` | `/api/messages/conversations` | Tenant/Landlord | Get inbox conversations |
-| `POST` | `/api/messages/conversations` | Tenant | Start a listing conversation |
-| `GET` | `/api/messages/conversations/:id/messages` | Participant | Get thread messages |
-| `POST` | `/api/messages/conversations/:id/messages` | Participant | Send a reply |
-| `GET` | `/api/admin/stats` | Admin | Platform totals |
-| `GET` | `/api/admin/users` | Admin | Manage users |
-| `GET` | `/api/admin/listings` | Admin | Manage listings |
-| `GET` | `/api/admin/conversations` | Admin | Review conversation summaries |
-
-### Listing Query Parameters
-
-| Parameter | Example | Notes |
-| --- | --- | --- |
-| `city` | `Mumbai` | Exact city match |
-| `maxRent` | `15000` | Listings at or below rent |
-| `type` | `PG` | `PG`, `Flat`, `Studio`, `1BHK` |
-| `gender` | `Female` | `Male`, `Female`, `Any` |
-| `amenities` | `WiFi&amenities=AC` | Repeat parameter for multiple amenities |
-| `search` | `Koramangala` | Searches title, description, city, and locality |
-| `sort` | `price-low` | `newest`, `price-low`, `price-high` |
-
-## Scripts
-
-| Location | Command | Purpose |
-| --- | --- | --- |
-| `backend` | `npm run dev` | Start Express with nodemon |
-| `backend` | `npm start` | Start Express |
-| `backend` | `npm run seed` | Seed demo users and listings |
-| `backend` | `npm run ensure-admin` | Create or reset the default admin account |
-| `frontend` | `npm run dev` | Start Vite dev server |
-| `frontend` | `npm run build` | Create production build |
-| `frontend` | `npm run preview` | Preview production build |
-
-## Notes
-
-- Listing photos are uploaded to Cloudinary, and MongoDB stores the returned image URLs.
-- OpenStreetMap is embedded using approximate city coordinates. Production geocoding should store latitude and longitude on each listing.
+## Known Limitations & Data Attribution
+- **No unauthorized scraping:** RentEase does not scrape copyrighted Indian property portals. External ingestion uses authorized CSV/JSON partner feed adapters plus a clearly labelled demonstration adapter (`isDemo: true`).
+- **Map data:** © OpenStreetMap contributors. Nearby POI distances are straight-line Haversine approximations.
+- **Price intelligence:** Derived strictly from asking rents in the database (never described as confirmed transaction prices). Demo analytics are separated from live analytics by default.
+- **Free-tier cold starts:** Render free services spin down after inactivity; the frontend uses extended timeouts and REST messaging fallbacks to handle wake-ups gracefully.

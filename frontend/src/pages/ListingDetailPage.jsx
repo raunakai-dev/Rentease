@@ -1,402 +1,642 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
-  FiArrowLeft,
-  FiBookmark,
-  FiChevronLeft,
-  FiChevronRight,
-  FiCheckCircle,
-  FiEdit2,
-  FiMapPin,
-  FiMessageCircle,
-  FiPhone,
-  FiTrash2,
-} from 'react-icons/fi';
+  ArrowLeft,
+  CalendarClock,
+  ExternalLink,
+  Flag,
+  GitCompareArrows,
+  Heart,
+  MapPin,
+  MessageSquare,
+  ShieldCheck,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
+import InteractiveMap from '../components/InteractiveMap';
+import ListingCard from '../components/ListingCard';
 import api from '../utils/api';
 import { useAuth } from '../hooks/useAuth';
+import { useCompare } from '../context/CompareContext';
 import {
   FALLBACK_IMAGE,
-  buildOpenStreetMapEmbedUrl,
   formatCurrency,
+  formatRelativeDate,
+  getListingCoords,
+  getSourceLabel,
 } from '../utils/listings';
 
 export default function ListingDetailPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { user } = useAuth();
+  const { isCompared, toggleCompare } = useCompare();
+  const navigate = useNavigate();
+
   const [listing, setListing] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [error, setError] = useState('');
+  const [activeImage, setActiveImage] = useState(0);
   const [saved, setSaved] = useState(false);
-  const [showPhone, setShowPhone] = useState(false);
-  const [showMessageBox, setShowMessageBox] = useState(false);
-  const [messageDraft, setMessageDraft] = useState('');
-  const [sendingMessage, setSendingMessage] = useState(false);
-  const [message, setMessage] = useState('');
+  const [pois, setPois] = useState({ items: [], available: false });
 
-  const images = useMemo(
-    () => (listing?.images?.length ? listing.images : [FALLBACK_IMAGE]),
-    [listing],
-  );
-  const isOwner = Boolean(user && listing?.landlordId?._id === user.id);
+  // Message modal state
+  const [msgOpen, setMsgOpen] = useState(false);
+  const [msgBody, setMsgBody] = useState('');
+  const [msgStatus, setMsgStatus] = useState('');
+
+  // Visit scheduling state
+  const [visitDate, setVisitDate] = useState(() => {
+    const d = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 10);
+  });
+  const [visitSlot, setVisitSlot] = useState('10:00');
+  const [visitNote, setVisitNote] = useState('');
+  const [visitFeedback, setVisitFeedback] = useState('');
+
+  // Report modal state
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('incorrect_price');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportFeedback, setReportFeedback] = useState('');
 
   useEffect(() => {
-    loadListing();
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const { data } = await api.get(`/listings/${id}`);
+        setListing(data);
+        setActiveImage(0);
+
+        const coords = getListingCoords(data);
+        api
+          .get('/intelligence/pois', { params: { lat: coords.lat, lng: coords.lng } })
+          .then((res) => setPois(res.data || { items: [], available: false }))
+          .catch(() => {});
+      } catch (err) {
+        setError(err.userMessage || 'Listing not found.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
   }, [id]);
 
   useEffect(() => {
-    if (user && listing) checkIfSaved();
-  }, [user, listing?._id]);
+    if (!user || !id) return;
+    api
+      .get('/user/saved')
+      .then(({ data }) => {
+        setSaved((data || []).some((l) => l._id === id));
+      })
+      .catch(() => {});
+  }, [user?.id, id]);
 
-  const loadListing = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get(`/listings/${id}`);
-      setListing(data);
-      setCurrentImageIndex(0);
-    } catch (err) {
-      console.error('Error loading listing:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const checkIfSaved = async () => {
-    try {
-      const { data } = await api.get('/user/saved');
-      setSaved(data.some((item) => item?._id === listing._id));
-    } catch (err) {
-      console.error('Error checking saved status:', err);
-    }
-  };
-
-  const toggleSave = async () => {
+  const handleSave = async () => {
     if (!user) {
       navigate('/login');
       return;
     }
-
     try {
       const { data } = await api.post(`/listings/${id}/save`);
-      setSaved(data.saved);
-    } catch (err) {
-      console.error('Error toggling save:', err);
+      setSaved(Boolean(data.saved));
+    } catch {
+      // ignore
     }
   };
 
-  const handleContactClick = () => {
-    if (!user) {
-      setMessage('Please log in to view the landlord contact number.');
-      return;
-    }
-
-    setShowPhone(true);
-  };
-
-  const startConversation = async (e) => {
+  const handleStartConversation = async (e) => {
     e.preventDefault();
-
     if (!user) {
       navigate('/login');
       return;
     }
-
-    if (user.role !== 'tenant') {
-      setMessage('Only tenants can start a new conversation from a listing.');
-      return;
-    }
-
-    if (!messageDraft.trim()) {
-      setMessage('Write a short message to the landlord first.');
-      return;
-    }
-
-    setSendingMessage(true);
-    setMessage('');
-
+    if (!msgBody.trim()) return;
+    setMsgStatus('Sending...');
     try {
       const { data } = await api.post('/messages/conversations', {
-        listingId: id,
-        body: messageDraft,
+        listingId: listing._id,
+        body: msgBody.trim(),
       });
+      setMsgOpen(false);
+      setMsgBody('');
       navigate(`/messages?conversation=${data.conversation._id}`);
     } catch (err) {
-      setMessage(err.response?.data?.message || 'Could not send message');
-    } finally {
-      setSendingMessage(false);
+      setMsgStatus(err.userMessage || 'Could not send message.');
     }
   };
 
-  const deleteListing = async () => {
-    if (!window.confirm('Delete this listing permanently?')) return;
-
+  const handleScheduleVisit = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setVisitFeedback('Requesting...');
     try {
-      await api.delete(`/listings/${id}`);
-      navigate('/dashboard');
+      await api.post('/visits', {
+        listingId: listing._id,
+        scheduledDate: visitDate,
+        slotLabel: visitSlot,
+        notes: visitNote,
+      });
+      setVisitFeedback('Visit requested! Track status in your dashboard.');
+      setVisitNote('');
     } catch (err) {
-      setMessage(err.response?.data?.message || 'Could not delete listing');
+      setVisitFeedback(err.userMessage || 'Could not schedule visit.');
     }
   };
 
-  const nextImage = () => {
-    setCurrentImageIndex((index) => (index + 1) % images.length);
-  };
-
-  const prevImage = () => {
-    setCurrentImageIndex((index) => (index === 0 ? images.length - 1 : index - 1));
+  const handleSubmitReport = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post(`/listings/${listing._id}/report`, {
+        reason: reportReason,
+        details: reportDetails,
+      });
+      setReportFeedback('Report submitted for moderation review.');
+      setReportDetails('');
+      setTimeout(() => setReportOpen(false), 1200);
+    } catch (err) {
+      setReportFeedback(err.userMessage || 'Could not submit report.');
+    }
   };
 
   if (loading) {
     return (
-      <div className="page-bg flex min-h-screen items-center justify-center bg-navy">
-        <div className="spinner" />
-      </div>
-    );
-  }
-
-  if (!listing) {
-    return (
-      <div className="page-bg flex min-h-screen items-center justify-center bg-navy px-4">
-        <div className="glass max-w-md p-8 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Listing not found</h1>
-          <Link to="/browse" className="inline-block rounded-lg bg-indigo-600 px-6 py-3 font-semibold hover:bg-indigo-500">
-            Back to browse
-          </Link>
+      <div className="min-h-screen bg-canvas">
+        <Navbar />
+        <div className="mx-auto max-w-6xl px-4 py-12">
+          <div className="skeleton h-8 w-48" />
+          <div className="skeleton mt-6 h-96 w-full" />
         </div>
       </div>
     );
   }
 
+  if (error || !listing) {
+    return (
+      <div className="min-h-screen bg-canvas">
+        <Navbar />
+        <div className="mx-auto max-w-xl px-4 py-20 text-center">
+          <h1 className="font-display text-2xl font-bold text-slate-900">Property unavailable</h1>
+          <p className="mt-2 text-sm text-slate-600">{error}</p>
+          <Link to="/browse" className="btn-primary mt-6">Back to Explore</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const images = listing.images?.length ? listing.images : [FALLBACK_IMAGE];
+  const isNative = listing.sourceType === 'native' && Boolean(listing.landlordId);
+  const moveInTotal = Number(listing.rent || 0) + Number(listing.securityDeposit || 0) + Number(listing.maintenanceCharges || 0);
+  const pi = listing.priceIntelligence;
+
   return (
-    <div className="page-bg min-h-screen bg-navy">
-      <button
-        type="button"
-        onClick={() => navigate('/browse')}
-        className="glass fixed left-4 top-4 z-40 p-3 hover:bg-white/10"
-        aria-label="Back to browse"
-        title="Back to browse"
-      >
-        <FiArrowLeft size={22} />
-      </button>
+    <div className="min-h-screen bg-canvas">
+      <Navbar />
 
-      <main className="relative z-10 mx-auto max-w-6xl px-4 py-8">
-        <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className="grid gap-8 lg:grid-cols-[1fr_360px]">
-          <section>
-            <div className="glass mb-8 overflow-hidden">
-              <div className="relative bg-black/30">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <Link to="/browse" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
+            <ArrowLeft className="h-4 w-4" />
+            Back to listings
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => toggleCompare(listing._id)}
+              className={`btn-secondary py-2 text-xs ${isCompared(listing._id) ? 'border-brand-700 bg-brand-50 text-brand-800' : ''}`}
+            >
+              <GitCompareArrows className="h-4 w-4" />
+              {isCompared(listing._id) ? 'In Compare' : 'Compare'}
+            </button>
+            <button type="button" onClick={handleSave} className="btn-secondary py-2 text-xs">
+              <Heart className={`h-4 w-4 ${saved ? 'fill-rose-500 text-rose-500' : ''}`} />
+              {saved ? 'Saved' : 'Save'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="btn-ghost py-2 text-xs text-slate-500 hover:text-rose-600"
+            >
+              <Flag className="h-4 w-4" />
+              Report
+            </button>
+          </div>
+        </div>
+
+        {/* Title & Source banner */}
+        <div className="mb-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold ${
+                listing.isDemo
+                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                  : listing.sourceType === 'external'
+                    ? 'border-sky-200 bg-sky-50 text-sky-800'
+                    : 'border-brand-200 bg-brand-50 text-brand-800'
+              }`}
+            >
+              {getSourceLabel(listing)}
+            </span>
+            <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+              {listing.type}
+            </span>
+            {listing.verificationStatus === 'verified' && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Verified Property
+              </span>
+            )}
+            <span className="text-xs text-slate-500">
+              Updated {formatRelativeDate(listing.updatedAt || listing.lastFetchedAt)}
+            </span>
+          </div>
+
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-slate-900">
+            {listing.title}
+          </h1>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
+            <MapPin className="h-4 w-4 text-slate-400" />
+            {listing.address || `${listing.locality}, ${listing.city}`}
+          </p>
+        </div>
+
+        {/* Gallery */}
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="overflow-hidden rounded-xl bg-slate-100 md:col-span-8">
+            <img
+              src={images[activeImage] || FALLBACK_IMAGE}
+              alt={listing.title}
+              className="h-[340px] w-full object-cover sm:h-[420px]"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-3 md:col-span-4 md:grid-cols-1">
+            {images.slice(0, 3).map((src, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setActiveImage(idx)}
+                className={`overflow-hidden rounded-xl border-2 transition ${
+                  activeImage === idx ? 'border-brand-600' : 'border-transparent'
+                }`}
+              >
                 <img
-                  src={images[currentImageIndex]}
-                  alt={listing.title}
-                  className="h-[26rem] w-full object-cover"
+                  src={src}
+                  alt={`${listing.title} view ${idx + 1}`}
+                  className="h-24 w-full object-cover md:h-[132px]"
                 />
+              </button>
+            ))}
+          </div>
+        </div>
 
-                {images.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={prevImage}
-                      className="glass absolute left-4 top-1/2 -translate-y-1/2 p-2 hover:bg-white/20"
-                      aria-label="Previous photo"
-                      title="Previous photo"
-                    >
-                      <FiChevronLeft size={24} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={nextImage}
-                      className="glass absolute right-4 top-1/2 -translate-y-1/2 p-2 hover:bg-white/20"
-                      aria-label="Next photo"
-                      title="Next photo"
-                    >
-                      <FiChevronRight size={24} />
-                    </button>
-                    <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-2">
-                      {images.map((image, index) => (
-                        <button
-                          type="button"
-                          key={image}
-                          onClick={() => setCurrentImageIndex(index)}
-                          className={`h-2 rounded-full ${
-                            index === currentImageIndex ? 'w-7 bg-white' : 'w-2 bg-white/40'
-                          }`}
-                          aria-label={`Show photo ${index + 1}`}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
+        {/* Main Detail + Sidebar */}
+        <div className="mt-8 grid gap-8 lg:grid-cols-12">
+          <div className="space-y-6 lg:col-span-8">
+            {/* Key facts */}
+            <div className="surface-card grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
+              <div>
+                <p className="text-xs text-slate-500">Monthly Rent</p>
+                <p className="mt-0.5 font-display text-lg font-extrabold text-slate-900">
+                  {formatCurrency(listing.rent)}
+                </p>
               </div>
-            </div>
-
-            <section className="glass mb-8 p-6">
-              <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-emerald-300">
-                {listing.type} in {listing.city}
-              </p>
-              <h1 className="mb-3 text-4xl font-bold">{listing.title}</h1>
-
-              <div className="mb-6 flex items-center gap-2 text-slate-300">
-                <FiMapPin size={18} />
-                <span>
-                  {listing.locality}, {listing.city}
-                </span>
+              <div>
+                <p className="text-xs text-slate-500">Furnishing</p>
+                <p className="mt-0.5 text-sm font-semibold capitalize text-slate-900">
+                  {(listing.furnishing || 'semi-furnished').replace('-', ' ')}
+                </p>
               </div>
-
-              <p className="mb-6 leading-7 text-slate-300">{listing.description}</p>
-
-              <div className="mb-6 grid gap-4 sm:grid-cols-2">
-                <div className="detail-tile">
-                  <p>Room type</p>
-                  <strong className="text-indigo-300">{listing.type}</strong>
-                </div>
-                <div className="detail-tile">
-                  <p>Gender preference</p>
-                  <strong className="text-emerald-300">{listing.genderPreference}</strong>
-                </div>
-                <div className="detail-tile">
-                  <p>Available from</p>
-                  <strong>{new Date(listing.availableFrom).toLocaleDateString()}</strong>
-                </div>
-                <div className="detail-tile">
-                  <p>Views</p>
-                  <strong>{listing.views}</strong>
-                </div>
+              <div>
+                <p className="text-xs text-slate-500">Area / Config</p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {listing.areaSqFt ? `${listing.areaSqFt} sq.ft` : `${listing.bedrooms || 1} Bed · ${listing.bathrooms || 1} Bath`}
+                </p>
               </div>
-
-              <div className="mb-6">
-                <h2 className="mb-3 text-xl font-semibold">Amenities</h2>
-                <div className="flex flex-wrap gap-2">
-                  {(listing.amenities || []).map((amenity) => (
-                    <span key={amenity} className="badge badge-indigo">
-                      {amenity}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {listing.address && (
-                <div className="detail-tile">
-                  <p>Address</p>
-                  <strong>{listing.address}</strong>
-                </div>
-              )}
-            </section>
-
-            <section className="glass overflow-hidden p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="text-xl font-semibold">Approximate location</h2>
-                <span className="text-sm text-slate-400">
-                  {listing.locality}, {listing.city}
-                </span>
-              </div>
-              <iframe
-                title={`Map for ${listing.title}`}
-                src={buildOpenStreetMapEmbedUrl(listing)}
-                className="h-80 w-full rounded-lg border-0"
-                loading="lazy"
-              />
-            </section>
-          </section>
-
-          <aside>
-            <div className="glass sticky top-8 p-6">
-              <p className="mb-1 text-slate-400">Monthly rent</p>
-              <p className="mb-6 text-5xl font-bold text-emerald-300">
-                {formatCurrency(listing.rent)}
-              </p>
-
-              {message && <div className="mb-4 rounded-lg bg-indigo-500/15 p-3 text-sm text-indigo-100">{message}</div>}
-
-              <div className="space-y-3">
-                {isOwner ? (
-                  <>
-                    <Link
-                      to={`/listings/${id}/edit`}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 py-3 font-semibold hover:bg-indigo-500"
-                    >
-                      <FiEdit2 /> Edit listing
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={deleteListing}
-                      className="glass flex w-full items-center justify-center gap-2 py-3 font-semibold text-red-300 hover:bg-red-500/20"
-                    >
-                      <FiTrash2 /> Delete listing
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {!showPhone ? (
-                      <button
-                        type="button"
-                        onClick={handleContactClick}
-                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 py-3 font-semibold hover:bg-indigo-500"
-                      >
-                        <FiPhone size={18} /> View contact
-                      </button>
-                    ) : (
-                      <div className="rounded-lg border border-emerald-400/40 bg-emerald-500/15 p-4 text-center">
-                        <p className="mb-2 text-sm text-slate-300">Contact number</p>
-                        <p className="font-mono text-2xl font-bold text-emerald-300">
-                          {listing.contactNumber}
-                        </p>
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={toggleSave}
-                      className={`flex w-full items-center justify-center gap-2 rounded-lg py-3 font-semibold ${
-                        saved ? 'bg-emerald-600 hover:bg-emerald-500' : 'glass hover:bg-white/10'
-                      }`}
-                    >
-                      {saved ? <FiCheckCircle size={18} /> : <FiBookmark size={18} />}
-                      {saved ? 'Saved' : 'Save listing'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!user) navigate('/login');
-                        else setShowMessageBox((value) => !value);
-                      }}
-                      className="glass flex w-full items-center justify-center gap-2 py-3 font-semibold hover:bg-white/10"
-                    >
-                      <FiMessageCircle size={18} /> Message landlord
-                    </button>
-
-                    {showMessageBox && (
-                      <form onSubmit={startConversation} className="space-y-3 rounded-lg bg-white/5 p-3">
-                        <textarea
-                          value={messageDraft}
-                          onChange={(event) => setMessageDraft(event.target.value)}
-                          rows="4"
-                          placeholder="Hi, I am interested in this room. Is it available for a visit?"
-                        />
-                        <button
-                          type="submit"
-                          disabled={sendingMessage || !messageDraft.trim()}
-                          className="w-full rounded-lg bg-emerald-600 py-3 font-semibold hover:bg-emerald-500 disabled:opacity-60"
-                        >
-                          {sendingMessage ? 'Sending...' : 'Send message'}
-                        </button>
-                      </form>
-                    )}
-                  </>
-                )}
-              </div>
-
-              <div className="glass mt-6 p-4">
-                <p className="mb-2 text-sm text-slate-400">Posted by</p>
-                <p className="font-semibold">{listing.landlordId?.name || 'Landlord'}</p>
-                <p className="mt-2 text-sm text-slate-400">
-                  Posted {new Date(listing.createdAt).toLocaleDateString()}
+              <div>
+                <p className="text-xs text-slate-500">Occupancy / Gender</p>
+                <p className="mt-0.5 text-sm font-semibold capitalize text-slate-900">
+                  {listing.occupancy || 'Any'} · {listing.genderPreference || 'Any'}
                 </p>
               </div>
             </div>
+
+            {/* Description */}
+            <section className="surface-card p-6">
+              <h2 className="font-display text-lg font-bold text-slate-900">About this property</h2>
+              <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                {listing.description || 'No additional description provided.'}
+              </p>
+
+              <h3 className="mt-6 text-sm font-semibold text-slate-900">Amenities</h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(listing.amenities || []).map((a) => (
+                  <span
+                    key={a}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
+                  >
+                    {a}
+                  </span>
+                ))}
+              </div>
+            </section>
+
+            {/* Rental Price Intelligence */}
+            {pi && (
+              <section className="surface-card p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-900">
+                      Rental price comparison
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {pi.scope} · Sample size: {pi.sampleSize} · {pi.dataSource}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
+                      pi.status === 'below_median'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : pi.status === 'above_median'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {pi.status === 'below_median' && <TrendingDown className="h-3.5 w-3.5" />}
+                    {pi.status === 'above_median' && <TrendingUp className="h-3.5 w-3.5" />}
+                    {pi.label}
+                  </span>
+                </div>
+
+                {pi.medianRent && (
+                  <div className="mt-4 grid grid-cols-3 gap-4 border-t border-slate-100 pt-4">
+                    <div>
+                      <p className="text-xs text-slate-500">This listing</p>
+                      <p className="text-base font-bold text-slate-900">{formatCurrency(listing.rent)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Comparable median</p>
+                      <p className="text-base font-bold text-slate-900">{formatCurrency(pi.medianRent)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Difference</p>
+                      <p className={`text-base font-bold ${pi.diffPercent <= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {pi.diffPercent > 0 ? `+${pi.diffPercent}%` : `${pi.diffPercent}%`}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Map & Nearby POIs */}
+            <section className="surface-card p-6">
+              <h2 className="font-display text-lg font-bold text-slate-900">Location & neighborhood</h2>
+              <div className="mt-4">
+                <InteractiveMap listings={[listing]} singleMarker heightClass="h-[320px]" />
+              </div>
+
+              <div className="mt-5">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Nearby points of interest
+                  {pois.distanceType && (
+                    <span className="ml-2 text-[11px] font-normal text-slate-500">
+                      ({pois.distanceType})
+                    </span>
+                  )}
+                </h3>
+                {pois.available && pois.items.length > 0 ? (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {pois.items.slice(0, 8).map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-800">{p.name}</p>
+                          <p className="capitalize text-slate-500">{String(p.category).replace('_', ' ')}</p>
+                        </div>
+                        <span className="ml-2 shrink-0 font-semibold text-brand-700">
+                          {p.straightLineKm.toFixed(1)} km
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500">
+                    {pois.note || 'No cached OpenStreetMap POIs available for this coordinate yet.'}
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* Right Sidebar: Cost breakdown, Contact & Visit booking */}
+          <aside className="space-y-5 lg:col-span-4">
+            {/* Move-in Cost Card */}
+            <div className="surface-card sticky top-24 p-6">
+              <p className="font-display text-2xl font-extrabold text-slate-900">
+                {formatCurrency(listing.rent)}
+                <span className="text-sm font-medium text-slate-500"> / month</span>
+              </p>
+
+              <div className="mt-4 space-y-2 border-y border-slate-100 py-4 text-sm">
+                <div className="flex justify-between text-slate-600">
+                  <span>Monthly rent</span>
+                  <span className="font-medium text-slate-900">{formatCurrency(listing.rent)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Security deposit</span>
+                  <span className="font-medium text-slate-900">
+                    {formatCurrency(listing.securityDeposit || 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Maintenance charges</span>
+                  <span className="font-medium text-slate-900">
+                    {formatCurrency(listing.maintenanceCharges || 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between pt-2 font-semibold text-slate-900">
+                  <span>Estimated move-in total</span>
+                  <span>{formatCurrency(moveInTotal)}</span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              {isNative ? (
+                <div className="mt-5 space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => setMsgOpen(true)}
+                    className="btn-primary w-full"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    Message Landlord
+                  </button>
+
+                  {listing.landlordId && (
+                    <p className="text-center text-xs text-slate-500">
+                      Listed by <strong className="text-slate-700">{listing.landlordId.name}</strong>
+                    </p>
+                  )}
+
+                  {/* Visit Scheduling Form */}
+                  {user?.role !== 'landlord' && (
+                    <form
+                      onSubmit={handleScheduleVisit}
+                      className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4"
+                    >
+                      <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                        <CalendarClock className="h-4 w-4 text-brand-700" />
+                        Schedule a visit
+                      </h3>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <input
+                          type="date"
+                          value={visitDate}
+                          min={new Date().toISOString().slice(0, 10)}
+                          onChange={(e) => setVisitDate(e.target.value)}
+                          className="input-field py-1.5 text-xs"
+                          required
+                        />
+                        <select
+                          value={visitSlot}
+                          onChange={(e) => setVisitSlot(e.target.value)}
+                          className="input-field py-1.5 text-xs"
+                        >
+                          {['10:00', '12:00', '15:00', '17:00'].map((s) => (
+                            <option key={s} value={s}>{s} IST</option>
+                          ))}
+                        </select>
+                      </div>
+                      <input
+                        type="text"
+                        value={visitNote}
+                        onChange={(e) => setVisitNote(e.target.value)}
+                        placeholder="Optional note for landlord"
+                        className="input-field mt-2 py-1.5 text-xs"
+                      />
+                      <button type="submit" className="btn-secondary mt-3 w-full py-2 text-xs">
+                        Request visit slot
+                      </button>
+                      {visitFeedback && (
+                        <p className="mt-2 text-xs text-brand-800">{visitFeedback}</p>
+                      )}
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                  <p className="font-semibold">
+                    {listing.isDemo
+                      ? 'Demonstration Listing'
+                      : `External Source: ${listing.sourceName}`}
+                  </p>
+                  <p className="mt-1 leading-relaxed">
+                    {listing.isDemo
+                      ? 'This is a synthetic property for exploring search, maps, comparison, and analytics. Direct landlord messaging and visit booking are enabled on native listings.'
+                      : 'Visit scheduling and direct messaging are managed on the original source website.'}
+                  </p>
+                  {listing.sourceUrl && (
+                    <a
+                      href={listing.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-primary mt-3 w-full py-2 text-xs"
+                    >
+                      Open original source <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
           </aside>
-        </motion.div>
+        </div>
+
+        {/* Similar Properties */}
+        {listing.similarListings?.length > 0 && (
+          <section className="mt-14">
+            <h2 className="font-display text-xl font-bold text-slate-900">Similar properties nearby</h2>
+            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {listing.similarListings.map((sim) => (
+                <ListingCard key={sim._id} listing={sim} compact />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
+
+      {/* Message Modal */}
+      {msgOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-slate-900">Message landlord</h3>
+            <p className="mt-1 text-xs text-slate-500">{listing.title}</p>
+            <form onSubmit={handleStartConversation} className="mt-4">
+              <textarea
+                rows={4}
+                value={msgBody}
+                onChange={(e) => setMsgBody(e.target.value)}
+                placeholder="Hi, is this property still available? When can I visit?"
+                className="input-field"
+                required
+              />
+              {msgStatus && <p className="mt-2 text-xs text-brand-700">{msgStatus}</p>}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setMsgOpen(false)} className="btn-secondary">
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary">Send message</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Report Modal */}
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-slate-900">Report listing</h3>
+            <form onSubmit={handleSubmitReport} className="mt-4 space-y-3">
+              <select
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                className="input-field"
+              >
+                <option value="incorrect_price">Incorrect price or deposit</option>
+                <option value="already_rented">Already rented / unavailable</option>
+                <option value="fake_listing">Fake or misleading listing</option>
+                <option value="duplicate">Duplicate property</option>
+                <option value="scam">Suspected scam</option>
+                <option value="other">Other</option>
+              </select>
+              <textarea
+                rows={3}
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+                placeholder="Share brief details for our moderation team"
+                className="input-field"
+              />
+              {reportFeedback && <p className="text-xs text-brand-700">{reportFeedback}</p>}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setReportOpen(false)} className="btn-secondary">
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary">Submit report</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <Footer />
     </div>
   );
 }

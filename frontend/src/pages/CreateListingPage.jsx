@@ -1,377 +1,338 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { FiArrowLeft, FiImage, FiTrash2 } from 'react-icons/fi';
+import { ArrowLeft, Upload } from 'lucide-react';
+import Navbar from '../components/Navbar';
 import api from '../utils/api';
-import { useAuth } from '../hooks/useAuth';
-import { AMENITIES, CITIES, ROOM_TYPES, readImagesAsDataUrls } from '../utils/listings';
-
-const RENT_MIN = 100;
-const RENT_MAX = 1000000;
-const RENT_STEP = 100;
-
-const emptyForm = {
-  title: '',
-  description: '',
-  rent: '',
-  city: '',
-  locality: '',
-  address: '',
-  type: '',
-  genderPreference: 'Any',
-  amenities: [],
-  images: [],
-  availableFrom: '',
-  contactNumber: '',
-};
+import {
+  AMENITIES,
+  CITIES,
+  FURNISHING_OPTIONS,
+  GENDERS,
+  OCCUPANCY_OPTIONS,
+  PROPERTY_TYPES,
+  readImagesAsDataUrls,
+} from '../utils/listings';
 
 export default function CreateListingPage() {
-  const navigate = useNavigate();
   const { id } = useParams();
-  const { user } = useAuth();
-  const isEditing = Boolean(id);
-  const [loading, setLoading] = useState(false);
-  const [loadingListing, setLoadingListing] = useState(isEditing);
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState({
+    title: '',
+    description: '',
+    rent: '',
+    securityDeposit: '',
+    maintenanceCharges: 0,
+    city: 'Bengaluru',
+    locality: '',
+    address: '',
+    type: 'PG',
+    bedrooms: 1,
+    bathrooms: 1,
+    areaSqFt: '',
+    furnishing: 'semi-furnished',
+    occupancy: 'any',
+    genderPreference: 'Any',
+    amenities: ['WiFi'],
+    availableFrom: new Date().toISOString().slice(0, 10),
+    contactNumber: '',
+    images: [],
+  });
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [formData, setFormData] = useState(emptyForm);
 
   useEffect(() => {
-    if (!isEditing) return;
-
-    const loadListing = async () => {
-      setLoadingListing(true);
-      try {
-        const { data } = await api.get(`/listings/${id}`);
-
-        setFormData({
+    if (!isEdit) return;
+    api
+      .get(`/listings/${id}`)
+      .then(({ data }) => {
+        setForm({
           title: data.title || '',
           description: data.description || '',
           rent: data.rent || '',
-          city: data.city || '',
+          securityDeposit: data.securityDeposit ?? '',
+          maintenanceCharges: data.maintenanceCharges ?? 0,
+          city: data.city || 'Bengaluru',
           locality: data.locality || '',
           address: data.address || '',
-          type: data.type || '',
+          type: data.type || 'PG',
+          bedrooms: data.bedrooms ?? 1,
+          bathrooms: data.bathrooms ?? 1,
+          areaSqFt: data.areaSqFt ?? '',
+          furnishing: data.furnishing || 'semi-furnished',
+          occupancy: data.occupancy || 'any',
           genderPreference: data.genderPreference || 'Any',
           amenities: data.amenities || [],
-          images: data.images || [],
-          availableFrom: data.availableFrom ? data.availableFrom.slice(0, 10) : '',
+          availableFrom: data.availableFrom ? new Date(data.availableFrom).toISOString().slice(0, 10) : '',
           contactNumber: data.contactNumber || '',
+          images: data.images || [],
         });
-      } catch (err) {
-        setError(err.response?.data?.message || 'Failed to load listing');
-      } finally {
-        setLoadingListing(false);
-      }
-    };
-
-    loadListing();
-  }, [id, isEditing]);
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((current) => ({ ...current, [name]: value }));
-  };
+      })
+      .catch(() => setError('Could not load listing for editing.'));
+  }, [id, isEdit]);
 
   const toggleAmenity = (amenity) => {
-    setFormData((current) => {
-      const amenities = current.amenities.includes(amenity)
-        ? current.amenities.filter((item) => item !== amenity)
-        : [...current.amenities, amenity];
-
-      return { ...current, amenities };
-    });
-  };
-
-  const handleImageInput = async (e) => {
-    setError('');
-    try {
-      const imageUrls = await readImagesAsDataUrls(e.target.files);
-      setFormData((current) => ({
-        ...current,
-        images: [...current.images, ...imageUrls].slice(0, 5),
-      }));
-      e.target.value = '';
-    } catch {
-      setError('Could not read one or more selected images');
-    }
-  };
-
-  const removeImage = (index) => {
-    setFormData((current) => ({
-      ...current,
-      images: current.images.filter((_, itemIndex) => itemIndex !== index),
+    setForm((prev) => ({
+      ...prev,
+      amenities: prev.amenities.includes(amenity)
+        ? prev.amenities.filter((a) => a !== amenity)
+        : [...prev.amenities, amenity],
     }));
+  };
+
+  const handleImageSelect = async (e) => {
+    try {
+      const urls = await readImagesAsDataUrls(e.target.files);
+      setForm((prev) => ({ ...prev, images: [...prev.images, ...urls].slice(0, 6) }));
+    } catch (err) {
+      setError(err.message || 'Could not read image.');
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     setError('');
-    setLoading(true);
-
     try {
-      const payload = {
-        ...formData,
-        rent: Number(formData.rent),
-        images: formData.images.slice(0, 5),
-      };
-
-      const { data } = isEditing
-        ? await api.put(`/listings/${id}`, payload)
-        : await api.post('/listings', payload);
-
-      navigate(`/listings/${data._id}`);
+      if (isEdit) {
+        await api.put(`/listings/${id}`, form);
+        navigate(`/listings/${id}`);
+      } else {
+        const { data } = await api.post('/listings', form);
+        navigate(`/listings/${data._id}`);
+      }
     } catch (err) {
-      setError(err.response?.data?.message || `Failed to ${isEditing ? 'update' : 'create'} listing`);
+      setError(err.userMessage || 'Could not save listing.');
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  if (user?.role !== 'landlord') {
-    return (
-      <div className="page-bg flex min-h-screen items-center justify-center bg-navy px-4">
-        <div className="glass max-w-md p-8 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Access denied</h1>
-          <p className="mb-6 text-slate-300">Only landlords can create and manage listings.</p>
-          <Link to="/browse" className="rounded-lg bg-indigo-600 px-6 py-3 font-semibold hover:bg-indigo-500">
-            Browse listings
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="page-bg min-h-screen bg-navy">
-      <main className="relative z-10 mx-auto max-w-4xl px-4 py-8">
-        <button
-          type="button"
-          onClick={() => navigate('/dashboard')}
-          className="mb-6 flex items-center gap-2 text-indigo-300 hover:text-indigo-200"
-        >
-          <FiArrowLeft /> Back to dashboard
-        </button>
+    <div className="min-h-screen bg-canvas">
+      <Navbar />
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+        <Link to="/dashboard" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
+          <ArrowLeft className="h-4 w-4" />
+          Back to dashboard
+        </Link>
 
-        <motion.section initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass p-6 sm:p-8">
-          <div className="mb-8">
-            <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-emerald-300">
-              Landlord tools
-            </p>
-            <h1 className="text-4xl font-bold">
-              {isEditing ? 'Edit listing' : 'Create new listing'}
-            </h1>
+        <h1 className="mt-4 font-display text-3xl font-extrabold text-slate-900">
+          {isEdit ? 'Edit property listing' : 'List a new property'}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Provide accurate pricing, move-in cost, and locality details for prospective tenants.
+        </p>
+
+        <form onSubmit={handleSubmit} className="surface-card mt-6 space-y-5 p-6 sm:p-8">
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Property Title</label>
+            <input
+              type="text"
+              required
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="e.g. Sunlit 2BHK near Indiranagar Metro"
+              className="input-field"
+            />
           </div>
 
-          {error && <div className="mb-6 rounded-lg bg-red-500/15 p-4 text-red-200">{error}</div>}
-
-          {loadingListing ? (
-            <div className="flex justify-center py-20">
-              <div className="spinner" />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Monthly Rent (₹)</label>
+              <input
+                type="number"
+                required
+                min={500}
+                value={form.rent}
+                onChange={(e) => setForm({ ...form, rent: e.target.value })}
+                className="input-field"
+              />
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-2">
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">Title</span>
-                  <input
-                    type="text"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    placeholder="Spacious PG in Bandra West"
-                    required
-                  />
-                </label>
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">
-                    Monthly rent
-                  </span>
-                  <input
-                    type="number"
-                    name="rent"
-                    min={RENT_MIN}
-                    max={RENT_MAX}
-                    step={RENT_STEP}
-                    value={formData.rent}
-                    onChange={handleInputChange}
-                    placeholder="12000"
-                    required
-                  />
-                </label>
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Security Deposit (₹)</label>
+              <input
+                type="number"
+                min={0}
+                value={form.securityDeposit}
+                onChange={(e) => setForm({ ...form, securityDeposit: e.target.value })}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Maintenance (₹/mo)</label>
+              <input
+                type="number"
+                min={0}
+                value={form.maintenanceCharges}
+                onChange={(e) => setForm({ ...form, maintenanceCharges: e.target.value })}
+                className="input-field"
+              />
+            </div>
+          </div>
 
-              <label>
-                <span className="mb-2 block text-sm font-semibold text-slate-300">Description</span>
-                <textarea
-                  name="description"
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  placeholder="Describe the space, rules, nearby transit, and included services"
-                  rows="4"
-                />
-              </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">City</label>
+              <select
+                value={form.city}
+                onChange={(e) => setForm({ ...form, city: e.target.value })}
+                className="input-field"
+              >
+                {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Locality</label>
+              <input
+                type="text"
+                required
+                value={form.locality}
+                onChange={(e) => setForm({ ...form, locality: e.target.value })}
+                placeholder="e.g. Koramangala"
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Property Type</label>
+              <select
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+                className="input-field"
+              >
+                {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+          </div>
 
-              <div className="grid gap-4 md:grid-cols-3">
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">City</span>
-                  <select name="city" value={formData.city} onChange={handleInputChange} required>
-                    <option value="">Select city</option>
-                    {CITIES.map((city) => (
-                      <option key={city} value={city}>
-                        {city}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">Locality</span>
-                  <input
-                    type="text"
-                    name="locality"
-                    value={formData.locality}
-                    onChange={handleInputChange}
-                    placeholder="Koramangala"
-                    required
-                  />
-                </label>
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">Address</span>
-                  <input
-                    type="text"
-                    name="address"
-                    value={formData.address}
-                    onChange={handleInputChange}
-                    placeholder="Street, landmark"
-                  />
-                </label>
-              </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Furnishing</label>
+              <select
+                value={form.furnishing}
+                onChange={(e) => setForm({ ...form, furnishing: e.target.value })}
+                className="input-field"
+              >
+                {FURNISHING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Occupancy</label>
+              <select
+                value={form.occupancy}
+                onChange={(e) => setForm({ ...form, occupancy: e.target.value })}
+                className="input-field"
+              >
+                {OCCUPANCY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Gender Preference</label>
+              <select
+                value={form.genderPreference}
+                onChange={(e) => setForm({ ...form, genderPreference: e.target.value })}
+                className="input-field"
+              >
+                {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+          </div>
 
-              <div className="grid gap-4 md:grid-cols-3">
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">Room type</span>
-                  <select name="type" value={formData.type} onChange={handleInputChange} required>
-                    <option value="">Select type</option>
-                    {ROOM_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">
-                    Gender preference
-                  </span>
-                  <select
-                    name="genderPreference"
-                    value={formData.genderPreference}
-                    onChange={handleInputChange}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Area (sq.ft)</label>
+              <input
+                type="number"
+                value={form.areaSqFt}
+                onChange={(e) => setForm({ ...form, areaSqFt: e.target.value })}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Available From</label>
+              <input
+                type="date"
+                value={form.availableFrom}
+                onChange={(e) => setForm({ ...form, availableFrom: e.target.value })}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Contact Phone</label>
+              <input
+                type="tel"
+                value={form.contactNumber}
+                onChange={(e) => setForm({ ...form, contactNumber: e.target.value })}
+                placeholder="+91 ..."
+                className="input-field"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">Description</label>
+            <textarea
+              rows={4}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="Describe the space, house rules, nearby landmarks, and transit access..."
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold text-slate-700">Amenities</p>
+            <div className="flex flex-wrap gap-2">
+              {AMENITIES.map((a) => {
+                const active = form.amenities.includes(a);
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => toggleAmenity(a)}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                      active
+                        ? 'border-brand-700 bg-brand-700 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
                   >
-                    <option value="Any">Any</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </label>
-                <label>
-                  <span className="mb-2 block text-sm font-semibold text-slate-300">
-                    Contact number
-                  </span>
-                  <input
-                    type="tel"
-                    name="contactNumber"
-                    value={formData.contactNumber}
-                    onChange={handleInputChange}
-                    placeholder="+91 98765 43210"
-                    required
-                  />
-                </label>
+                    {a}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold text-slate-700">Property Photos (up to 6)</p>
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-600 transition hover:border-brand-600">
+              <Upload className="h-4 w-4 text-brand-700" />
+              Select images (JPG/PNG/WebP)
+              <input type="file" accept="image/*" multiple onChange={handleImageSelect} className="hidden" />
+            </label>
+            {form.images.length > 0 && (
+              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {form.images.map((src, idx) => (
+                  <img key={idx} src={src} alt="Preview" className="h-16 w-full rounded-lg object-cover" />
+                ))}
               </div>
+            )}
+          </div>
 
-              <label>
-                <span className="mb-2 block text-sm font-semibold text-slate-300">Available from</span>
-                <input
-                  type="date"
-                  name="availableFrom"
-                  value={formData.availableFrom}
-                  onChange={handleInputChange}
-                  required
-                />
-              </label>
-
-              <section>
-                <span className="mb-3 block text-sm font-semibold text-slate-300">Amenities</span>
-                <div className="flex flex-wrap gap-2">
-                  {AMENITIES.map((amenity) => (
-                    <button
-                      key={amenity}
-                      type="button"
-                      onClick={() => toggleAmenity(amenity)}
-                      className={`pill-button ${
-                        formData.amenities.includes(amenity) ? 'pill-button-active' : ''
-                      }`}
-                    >
-                      {amenity}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <section>
-                <span className="mb-2 block text-sm font-semibold text-slate-300">
-                  Photos ({formData.images.length}/5)
-                </span>
-                <label className="glass flex cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed border-white/15 p-6 text-center hover:bg-white/10">
-                  <FiImage size={28} className="text-indigo-300" />
-                  <span className="text-slate-300">Select up to 5 room photos</span>
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/*"
-                    onChange={handleImageInput}
-                    className="hidden"
-                    disabled={formData.images.length >= 5}
-                  />
-                </label>
-
-                {formData.images.length > 0 && (
-                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                    {formData.images.map((image, index) => (
-                      <div key={image} className="relative aspect-square overflow-hidden rounded-lg border border-white/10">
-                        <img src={image} alt={`Listing upload ${index + 1}`} className="h-full w-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => removeImage(index)}
-                          className="absolute right-2 top-2 rounded-lg bg-black/65 p-2 text-red-200 hover:bg-red-600"
-                          aria-label="Remove photo"
-                          title="Remove photo"
-                        >
-                          <FiTrash2 size={16} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex-1 rounded-lg bg-indigo-600 py-3 font-semibold hover:bg-indigo-500 disabled:opacity-60"
-                >
-                  {loading ? 'Saving...' : isEditing ? 'Update listing' : 'Create listing'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/dashboard')}
-                  className="glass px-6 py-3 font-semibold hover:bg-white/10"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          )}
-        </motion.section>
+          <div className="flex justify-end gap-3 pt-2">
+            <Link to="/dashboard" className="btn-secondary">Cancel</Link>
+            <button type="submit" disabled={submitting} className="btn-primary px-6">
+              {submitting ? 'Saving...' : isEdit ? 'Save changes' : 'Publish listing'}
+            </button>
+          </div>
+        </form>
       </main>
     </div>
   );

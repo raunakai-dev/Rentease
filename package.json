@@ -1,14 +1,14 @@
 {
   "name": "rentease",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "backend": "npm --prefix backend run dev",
     "frontend": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
-    "seed": "npm --prefix backend run seed"
-  },
-  "dependencies": {
-    "mongod": "^2.0.0"
+    "test": "npm --prefix backend test",
+    "migrate": "npm --prefix backend run migrate",
+    "seed:demo": "npm --prefix backend run seed:demo",
+    "reset:demo": "npm --prefix backend run reset:demo"
   }
 }
