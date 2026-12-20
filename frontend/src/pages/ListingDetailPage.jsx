@@ -191,6 +191,8 @@ export default function ListingDetailPage() {
 
   const images = listing.images?.length ? listing.images : [FALLBACK_IMAGE];
   const isNative = listing.sourceType === 'native' && Boolean(listing.landlordId);
+  const isDemoListing = Boolean(listing.isDemo || listing.sourceType === 'demo');
+  const canContactDirectly = isNative || isDemoListing;
   const moveInTotal = Number(listing.rent || 0) + Number(listing.securityDeposit || 0) + Number(listing.maintenanceCharges || 0);
   const pi = listing.priceIntelligence;
 
@@ -474,7 +476,7 @@ export default function ListingDetailPage() {
               </div>
 
               {/* Action Buttons */}
-              {isNative ? (
+              {canContactDirectly ? (
                 <div className="mt-5 space-y-3">
                   <button
                     type="button"
@@ -482,12 +484,16 @@ export default function ListingDetailPage() {
                     className="btn-primary w-full"
                   >
                     <MessageSquare className="h-4 w-4" />
-                    Message Landlord
+                    {isDemoListing ? 'Message RentEase Admin' : 'Message Landlord'}
                   </button>
 
-                  {listing.landlordId && (
+                  {listing.landlordId ? (
                     <p className="text-center text-xs text-slate-500">
                       Listed by <strong className="text-slate-700">{listing.landlordId.name}</strong>
+                    </p>
+                  ) : (
+                    <p className="text-center text-[11px] text-slate-500">
+                      Demo listing · Inquiries & visits route directly to <strong className="text-slate-700">RentEase Admin</strong>
                     </p>
                   )}
 

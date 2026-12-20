@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CompareProvider } from './context/CompareContext';
 import { SocketProvider } from './context/SocketContext';
+import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import CompareBar from './components/CompareBar';
 import './styles/globals.css';
@@ -30,69 +31,71 @@ function PageFallback() {
 
 function App() {
   return (
-    <AuthProvider>
-      <CompareProvider>
-        <SocketProvider>
-          <Router>
-            <Suspense fallback={<PageFallback />}>
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/browse" element={<BrowsePage />} />
-                <Route path="/search" element={<BrowsePage />} />
-                <Route path="/listings/:id" element={<ListingDetailPage />} />
-                <Route path="/compare" element={<ComparePage />} />
-                <Route path="/analytics" element={<AnalyticsPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/signup" element={<SignupPage />} />
+    <ThemeProvider>
+      <AuthProvider>
+        <CompareProvider>
+          <SocketProvider>
+            <Router>
+              <Suspense fallback={<PageFallback />}>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/browse" element={<BrowsePage />} />
+                  <Route path="/search" element={<BrowsePage />} />
+                  <Route path="/listings/:id" element={<ListingDetailPage />} />
+                  <Route path="/compare" element={<ComparePage />} />
+                  <Route path="/analytics" element={<AnalyticsPage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/signup" element={<SignupPage />} />
 
-                <Route
-                  path="/dashboard"
-                  element={
-                    <ProtectedRoute>
-                      <DashboardPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/messages"
-                  element={
-                    <ProtectedRoute>
-                      <MessagesPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin"
-                  element={
-                    <ProtectedRoute role="admin">
-                      <AdminPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/create-listing"
-                  element={
-                    <ProtectedRoute role="landlord">
-                      <CreateListingPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/listings/:id/edit"
-                  element={
-                    <ProtectedRoute role="landlord">
-                      <CreateListingPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route path="*" element={<HomePage />} />
-              </Routes>
-            </Suspense>
-            <CompareBar />
-          </Router>
-        </SocketProvider>
-      </CompareProvider>
-    </AuthProvider>
+                  <Route
+                    path="/dashboard"
+                    element={
+                      <ProtectedRoute>
+                        <DashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/messages"
+                    element={
+                      <ProtectedRoute>
+                        <MessagesPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/admin"
+                    element={
+                      <ProtectedRoute role="admin">
+                        <AdminPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/create-listing"
+                    element={
+                      <ProtectedRoute role="landlord">
+                        <CreateListingPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/listings/:id/edit"
+                    element={
+                      <ProtectedRoute role="landlord">
+                        <CreateListingPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route path="*" element={<HomePage />} />
+                </Routes>
+              </Suspense>
+              <CompareBar />
+            </Router>
+          </SocketProvider>
+        </CompareProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

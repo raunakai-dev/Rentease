@@ -8,13 +8,16 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Moon,
   Plus,
   Shield,
+  Sun,
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useCompare } from '../context/CompareContext';
 import { useSocket } from '../context/SocketContext';
+import { useTheme } from '../context/ThemeContext';
 import api from '../utils/api';
 import { formatRelativeDate } from '../utils/listings';
 
@@ -22,6 +25,7 @@ export default function Navbar() {
   const { user, logout } = useAuth();
   const { compareIds } = useCompare();
   const { unreadNotifications, setUnreadNotifications } = useSocket();
+  const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -111,6 +115,16 @@ export default function Navbar() {
 
         {/* Right actions */}
         <div className="hidden items-center gap-2 md:flex">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="btn-ghost px-2.5"
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          </button>
+
           {user ? (
             <>
               {user.role === 'landlord' && (
@@ -120,16 +134,14 @@ export default function Navbar() {
                 </Link>
               )}
 
-              {user.role !== 'admin' && (
-                <Link
-                  to="/messages"
-                  className="btn-ghost relative px-2.5"
-                  aria-label="Messages"
-                  title="Messages"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                </Link>
-              )}
+              <Link
+                to="/messages"
+                className="btn-ghost relative px-2.5"
+                aria-label="Messages"
+                title="Messages"
+              >
+                <MessageSquare className="h-4 w-4" />
+              </Link>
 
               {/* Notifications */}
               <div className="relative" ref={notifRef}>
@@ -248,6 +260,14 @@ export default function Navbar() {
               <GitCompareArrows className="h-4 w-4" />
               Compare ({compareIds.length})
             </Link>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn-ghost justify-start"
+            >
+              {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+              {isDark ? 'Light mode' : 'Dark mode'}
+            </button>
 
             {user ? (
               <>
@@ -262,12 +282,10 @@ export default function Navbar() {
                   {user.role === 'admin' ? <Shield className="h-4 w-4" /> : <LayoutDashboard className="h-4 w-4" />}
                   {user.role === 'admin' ? 'Admin Operations' : 'Dashboard'}
                 </Link>
-                {user.role !== 'admin' && (
-                  <Link to="/messages" className="btn-ghost justify-start">
-                    <MessageSquare className="h-4 w-4" />
-                    Messages
-                  </Link>
-                )}
+                <Link to="/messages" className="btn-ghost justify-start">
+                  <MessageSquare className="h-4 w-4" />
+                  Messages
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}

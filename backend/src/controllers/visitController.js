@@ -1,5 +1,6 @@
 import Visit from '../models/Visit.js';
 import Listing from '../models/Listing.js';
+import User from '../models/User.js';
 import { createNotification } from '../services/notificationService.js';
 import { isValidObjectId, stripHtml } from '../utils/sanitize.js';
 
@@ -16,9 +17,16 @@ export const createVisit = async (req, res, next) => {
 
     const listing = await Listing.findById(listingId);
     if (!listing) return res.status(404).json({ message: 'Listing not found' });
-    if (listing.sourceType !== 'native' || !listing.landlordId) {
+
+    let hostId = listing.landlordId;
+    if (!hostId && (listing.isDemo || listing.sourceType === 'demo')) {
+      const adminUser = await User.findOne({ role: 'admin' }).sort({ createdAt: 1 }).select('_id');
+      if (adminUser) hostId = adminUser._id;
+    }
+
+    if (!hostId) {
       return res.status(400).json({
-        message: 'Direct visit scheduling is available only for native landlord-submitted listings.',
+        message: 'Direct visit scheduling is not supported for this external listing.',
       });
     }
     if (listing.status !== 'active') {
@@ -49,7 +57,7 @@ export const createVisit = async (req, res, next) => {
     const visit = await Visit.create({
       listingId: listing._id,
       tenantId: req.userId,
-      landlordId: listing.landlordId,
+      landlordId: hostId,
       scheduledAt,
       slotLabel,
       notes: stripHtml(notes || '').slice(0, 500),
@@ -57,7 +65,7 @@ export const createVisit = async (req, res, next) => {
     });
 
     await createNotification({
-      userId: listing.landlordId,
+      userId: hostId,
       type: 'visit_request',
       title: `New visit request for ${listing.title}`,
       body: `${req.user.name} requested a visit on ${scheduledDate} at ${slotLabel} IST.`,
