@@ -10,9 +10,11 @@ import {
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import api from '../utils/api';
+import { useAuth } from '../hooks/useAuth';
 import { formatCurrency, formatISTDateTime } from '../utils/listings';
 
 export default function AdminPage() {
+  const { user: currentUser } = useAuth();
   const [tab, setTab] = useState('overview');
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
@@ -78,6 +80,16 @@ export default function AdminPage() {
   const handleVerifyUser = async (id, nextVal) => {
     await api.patch(`/admin/users/${id}/verify`, { isVerified: nextVal });
     await loadAll();
+  };
+
+  const handleDeleteUser = async (targetUser) => {
+    if (!window.confirm(`Delete user "${targetUser.name}" (${targetUser.email}) and their listings/conversations?`)) return;
+    try {
+      await api.delete(`/admin/users/${targetUser._id}`);
+      await loadAll();
+    } catch (err) {
+      window.alert(err.userMessage || 'Could not delete user.');
+    }
   };
 
   const handleResolveReport = async (id, status) => {
@@ -332,10 +344,13 @@ export default function AdminPage() {
                     <th className="p-3.5">User</th>
                     <th className="p-3.5">Role</th>
                     <th className="p-3.5">Verification</th>
+                    <th className="p-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {users.map((u) => (
+                  {users.map((u) => {
+                    const isSelf = currentUser?.id === u._id || currentUser?._id === u._id;
+                    return (
                     <tr key={u._id}>
                       <td className="p-3.5">
                         <p className="font-semibold text-slate-900">{u.name}</p>
@@ -355,8 +370,24 @@ export default function AdminPage() {
                           {u.isVerified ? 'Verified' : 'Unverified'}
                         </button>
                       </td>
+                      <td className="p-3.5 text-right">
+                        {isSelf ? (
+                          <span className="text-[11px] font-medium text-slate-400">You</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u)}
+                            title={`Delete ${u.email}`}
+                            aria-label={`Delete ${u.email}`}
+                            className="btn-ghost p-1.5 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
